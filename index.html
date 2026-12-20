@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>りょうてでなぞろう！ 補助手＋操作手トレーニング</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: 視認性が高く優しい丸ゴシック -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* 画面全体のタッチ操作・選択・長押しメニューを完全に防止 */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background-color: #f4f7f9;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 補助手ボタンの波紋アニメーション */
+    @keyframes ripple {
+      0% {
+        transform: scale(0.95);
+        opacity: 0.75;
+      }
+      100% {
+        transform: scale(1.45);
+        opacity: 0;
+      }
+    }
+
+    .ripple-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 6px solid #34d399;
+      pointer-events: none;
+      animation: ripple 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    }
+    .ripple-ring-delay {
+      animation-delay: 0.7s;
+    }
+
+    /* 補助手を押さずにキャンバスを触ったときの優しいプルプル誘導アニメーション */
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      20% { transform: translateX(-8px) rotate(-3deg); }
+      40% { transform: translateX(8px) rotate(3deg); }
+      60% { transform: translateX(-6px) rotate(-2deg); }
+      80% { transform: translateX(6px) rotate(2deg); }
+    }
+
+    .animate-gentle-shake {
+      animation: gentleShake 0.45s ease-in-out;
+    }
+
+    /* クリアモーダルのポップアップアニメーション */
+    @keyframes popIn {
+      0% { transform: scale(0.8); opacity: 0; }
+      70% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .animate-pop-in {
+      animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* ボタンの立体感と押し心地 */
+    .hold-btn-inactive {
+      background: linear-gradient(145deg, #fff5eb, #fde3c8);
+      border: 6px solid #f5b971;
+      box-shadow: 0 10px 24px rgba(245, 185, 113, 0.35), inset 0 -6px 0 rgba(217, 119, 6, 0.15);
+      color: #9a5b13;
+    }
+
+    .hold-btn-active {
+      background: linear-gradient(145deg, #34d399, #0ea5e9);
+      border: 6px solid #ffffff;
+      box-shadow: 0 0 32px rgba(16, 185, 129, 0.55), inset 0 4px 12px rgba(255, 255, 255, 0.4);
+      color: #ffffff;
+      transform: scale(0.96);
+    }
+
+    /* ヘッダーの横スクロールをスマホ縦向き時のみ滑らかに許容 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-[#f4f7fa] text-slate-700">
+
+  <!-- 上部ヘッダー（コンパクト・視線を邪魔しないデザイン） -->
+  <header class="w-full bg-white/90 backdrop-blur-sm border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm z-20 shrink-0">
+    <!-- ステージ選択 -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="stage-buttons" role="group" aria-label="ステージ選択">
+      <button data-stage="straight" class="stage-btn px-3 py-1.5 rounded-xl text-sm font-bold transition-all border-2">まっすぐ</button>
+      <button data-stage="wave" class="stage-btn px-3 py-1.5 rounded-xl text-sm font-bold transition-all border-2">なみなみ</button>
+      <button data-stage="circle" class="stage-btn px-3 py-1.5 rounded-xl text-sm font-bold transition-all border-2">まる</button>
+      <button data-stage="zigzag" class="stage-btn px-3 py-1.5 rounded-xl text-sm font-bold transition-all border-2">ジグザグ</button>
+      <button data-stage="free" class="stage-btn px-3 py-1.5 rounded-xl text-sm font-bold transition-all border-2">じゆう</button>
+    </div>
+
+    <!-- 右側コントロール群：難易度・左右切替・音声・やり直し -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <!-- 難易度 -->
+      <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" id="difficulty-buttons" role="group" aria-label="難易度">
+        <button data-diff="easy" class="diff-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">やさしい</button>
+        <button data-diff="normal" class="diff-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">ふつう</button>
+        <button data-diff="hard" class="diff-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all">むずかしい</button>
+      </div>
+
+      <!-- 左右切替ボタン -->
+      <button id="btn-swap-hand" class="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center gap-1 transition-all active:scale-95" title="補助手と操作手の左右を入れ替えます">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+        </svg>
+        <span id="swap-hand-label">左おさえ / 右なぞり</span>
+      </button>
+
+      <!-- 音声ON/OFFボタン -->
+      <button id="btn-sound" class="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all active:scale-95" title="音声のオン・オフ">
+        <svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+        </svg>
+        <svg id="icon-sound-off" class="w-4 h-4 hidden text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+        </svg>
+      </button>
+
+      <!-- やり直し（クリア）ボタン -->
+      <button id="btn-reset" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold flex items-center gap-1 transition-all active:scale-95">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        <span>やりなおし</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- メインエリア（横向き: 左右2分割 / 縦向き: 上下2分割に自動適応） -->
+  <main id="main-workspace" class="flex-1 flex flex-col-reverse md:flex-row w-full h-full overflow-hidden p-3 gap-3 relative">
+
+    <!-- 補助手エリア（画面幅の約26%） -->
+    <section id="hold-area" class="w-full h-44 md:h-full md:w-[26%] bg-[#fffdf9] rounded-3xl border-2 border-slate-200/80 shadow-sm flex flex-col items-center justify-center p-4 relative shrink-0">
+      <div class="text-xs font-bold text-slate-400 tracking-wider mb-2 md:mb-4" id="hold-area-title">ほじょの て</div>
+
+      <!-- 大きな丸型「おさえるボタン」 -->
+      <div class="relative flex items-center justify-center">
+        <!-- 押している間だけ表示される波紋 -->
+        <div id="ripple-1" class="ripple-ring hidden"></div>
+        <div id="ripple-2" class="ripple-ring ripple-ring-delay hidden"></div>
+
+        <button
+          id="hold-button"
+          type="button"
+          class="hold-btn-inactive relative z-10 w-32 h-32 sm:w-36 sm:h-36 md:w-44 md:h-44 lg:w-52 lg:h-52 rounded-full flex flex-col items-center justify-center gap-2 transition-all duration-150 focus:outline-none cursor-pointer"
+          aria-label="おさえるボタン"
+        >
+          <!-- 手のひらSVGアイコン -->
+          <svg id="hand-icon" class="w-12 h-12 md:w-16 md:h-16 transition-transform duration-150" viewBox="0 0 64 64" fill="currentColor">
+            <path d="M30 8a3.5 3.5 0 0 1 3.5 3.5v16a1.5 1.5 0 0 0 3 0v-14a3.5 3.5 0 1 1 7 0v16a1.5 1.5 0 0 0 3 0v-10a3.5 3.5 0 1 1 7 0v19.5c0 10.5-7.8 18.5-18.5 18.5-8.5 0-15.2-4.7-18.7-12.1L10.4 35a3.8 3.8 0 0 1 6.4-4l4.7 6.3a1.5 1.5 0 0 0 2.7-.9V14.5a3.5 3.5 0 1 1 7 0v13a1.5 1.5 0 0 0 3 0v-16A3.5 3.5 0 0 1 30 8z"/>
+          </svg>
+          <span id="hold-button-text" class="text-base md:text-xl font-extrabold tracking-wide text-center leading-tight px-2">
+            おさえてね
+          </span>
+        </button>
+      </div>
+
+      <!-- PCテスト用フォールバック案内（画面隅に小さく表示） -->
+      <div class="absolute bottom-2.5 left-0 right-0 text-center text-[11px] text-slate-400 font-medium pointer-events-none">
+        PCテスト: Spaceキーで押さえ
+      </div>
+    </section>
+
+    <!-- 操作手エリア（画面幅の約74%：HTML5 Canvas） -->
+    <section id="canvas-area" class="flex-1 h-full bg-[#fdfbf7] rounded-3xl border-2 border-slate-200/80 shadow-inner relative overflow-hidden">
+      <!-- メイン描画キャンバス -->
+      <canvas id="trace-canvas" class="w-full h-full block"></canvas>
+
+      <!-- 補助手を押さえていない間の半透明ベール＆控えめなロック表示 -->
+      <div id="canvas-lock-overlay" class="absolute inset-0 bg-slate-200/45 backdrop-blur-[1.5px] flex flex-col items-center justify-center pointer-events-none transition-opacity duration-200 z-10">
+        <div class="bg-white/90 px-6 py-4 rounded-2xl shadow-md border border-slate-200 flex items-center gap-3 text-slate-600">
+          <svg class="w-7 h-7 text-amber-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+          <div class="text-left">
+            <div class="text-base md:text-lg font-extrabold text-slate-700" id="lock-message">ボタンをおさえてね</div>
+            <div class="text-xs text-slate-500">おさえているあいだ なぞれるよ</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- じゆうモード用の簡単なヒント表示 -->
+      <div id="free-mode-badge" class="hidden absolute top-3 left-4 bg-white/85 px-3 py-1 rounded-full text-xs font-bold text-sky-600 border border-sky-200 shadow-sm pointer-events-none z-10">
+        じゆうに にじの せんを かこう！
+      </div>
+
+      <!-- クリア演出モーダル -->
+      <div id="clear-modal" class="hidden absolute inset-0 bg-slate-900/20 backdrop-blur-[2px] flex items-center justify-center z-30 p-4">
+        <div class="animate-pop-in bg-white rounded-3xl shadow-2xl border-4 border-amber-300 p-6 md:p-8 max-w-sm w-full text-center flex flex-col items-center gap-4">
+          <div class="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center text-4xl shadow-inner">
+            🌟
+          </div>
+          <h2 class="text-2xl md:text-3xl font-extrabold text-amber-500 tracking-wide">
+            できたね！すごい！
+          </h2>
+          <p class="text-sm text-slate-500 font-bold">
+            りょうてを じょうずに つかえたよ！
+          </p>
+          <div class="flex gap-3 w-full mt-2">
+            <button id="btn-modal-retry" class="flex-1 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-all active:scale-95">
+              もういちど
+            </button>
+            <button id="btn-modal-next" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-sky-400 hover:from-emerald-500 hover:to-sky-500 text-white font-extrabold text-sm shadow-md transition-all active:scale-95">
+              つぎのステージへ
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. 音声エンジン（Web Audio API）
+     * 外部ファイルを使わず、優しく心地よい音色を生成します。
+     * =========================================================================
+     */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        // 木琴風の心地よいペンタトニック〜メジャースケール（ド・レ・ミ・ファ・ソ・ラ・シ・高いド...）
+        this.scaleFreqs = [
+          261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88,
+          523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50
+        ];
+        this.lastNoteTime = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      // 補助手ボタンを押したときの柔らかい「ポーン」
+      playHoldOn() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(554.37, now + 0.08); // A4 -> C#5
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.18, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      }
+
+      // チェックポイント通過時の木琴風の音（進捗に応じて音階が上がる）
+      playStep(progressRatio) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        // 音が連続しすぎないよう最小間隔を制御
+        if (now - this.lastNoteTime < 0.055) return;
+        this.lastNoteTime = now;
+
+        const idx = Math.min(
+          this.scaleFreqs.length - 1,
+          Math.floor(progressRatio * this.scaleFreqs.length)
+        );
+        const freq = this.scaleFreqs[idx];
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.16, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      }
+
+      // 補助手を押さずにキャンバスを触ったときの威圧感のない低い「ポクッ」
+      playLockedTap() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.2, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+
+      // ステージクリア時の明るいファンファーレ和音
+      playClearFanfare() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+
+        notes.forEach((freq, i) => {
+          const start = now + i * 0.09;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.18, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.65);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.68);
+        });
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 2. アプリケーション状態と設定
+     * =========================================================================
+     */
+    const sound = new SoundEngine();
+
+    const STAGE_ORDER = ['straight', 'wave', 'circle', 'zigzag', 'free'];
+    const DIFFICULTY_CONFIG = {
+      easy:   { label: 'やさしい', hitRadius: 54, guideWidth: 46, traceWidth: 28 },
+      normal: { label: 'ふつう',   hitRadius: 38, guideWidth: 34, traceWidth: 22 },
+      hard:   { label: 'むずかしい', hitRadius: 24, guideWidth: 22, traceWidth: 16 }
+    };
+
+    const state = {
+      stage: 'straight',
+      difficulty: 'easy',
+      isRightHold: false, // false: 左おさえ/右なぞり, true: 右おさえ/左なぞり
+      isCleared: false,
+
+      // マルチタッチ管理（pointerIdを完全に分離）
+      holdPointerIds: new Set(),
+      keyboardHold: false,
+      drawPointerId: null,
+
+      // なぞりパス（正規化座標 0.0〜1.0）
+      pathNorm: [],
+      // 画面ピクセル座標に変換されたパス
+      pathPx: [],
+      // 現在どこまでなぞったか（チェックポイントのインデックス）
+      progressIndex: 0,
+
+      // じゆうモード用のストローク履歴（正規化座標）
+      freeStrokes: [],
+      currentFreeStroke: null,
+
+      // エフェクト用パーティクル＆紙吹雪
+      sparkles: [],
+      confetti: []
+    };
+
+    // DOM要素の取得
+    const mainWorkspace = document.getElementById('main-workspace');
+    const holdButton = document.getElementById('hold-button');
+    const holdButtonText = document.getElementById('hold-button-text');
+    const ripple1 = document.getElementById('ripple-1');
+    const ripple2 = document.getElementById('ripple-2');
+    const canvasArea = document.getElementById('canvas-area');
+    const canvas = document.getElementById('trace-canvas');
+    const ctx = canvas.getContext('2d');
+    const lockOverlay = document.getElementById('canvas-lock-overlay');
+    const lockMessage = document.getElementById('lock-message');
+    const freeModeBadge = document.getElementById('free-mode-badge');
+    const clearModal = document.getElementById('clear-modal');
+    const swapHandLabel = document.getElementById('swap-hand-label');
+
+    // 補助手が現在押されているかどうか
+    function isHolding() {
+      return state.holdPointerIds.size > 0 || state.keyboardHold;
+    }
+
+    /**
+     * =========================================================================
+     * 3. ステージごとのパス生成（正規化座標 0.0〜1.0）
+     * =========================================================================
+     */
+    function generateStagePath(stageName) {
+      const pts = [];
+      const count = 80; // チェックポイント数
+
+      if (stageName === 'straight') {
+        for (let i = 0; i <= count; i++) {
+          const t = i / count;
+          pts.push({ x: 0.14 + t * 0.72, y: 0.5 });
+        }
+      } else if (stageName === 'wave') {
+        for (let i = 0; i <= count; i++) {
+          const t = i / count;
+          const x = 0.12 + t * 0.76;
+          const y = 0.5 + Math.sin(t * Math.PI * 3) * 0.24;
+          pts.push({ x, y });
+        }
+      } else if (stageName === 'circle') {
+        // 上部から時計回りにぐるっと一周（少し手前でゴール）
+        for (let i = 0; i <= count; i++) {
+          const t = i / count;
+          const angle = -Math.PI / 2 + t * (Math.PI * 1.88);
+          const rx = 0.28;
+          const ry = 0.34;
+          pts.push({
+            x: 0.5 + Math.cos(angle) * rx,
+            y: 0.5 + Math.sin(angle) * ry
+          });
+        }
+      } else if (stageName === 'zigzag') {
+        const vertices = [
+          { x: 0.12, y: 0.72 },
+          { x: 0.31, y: 0.26 },
+          { x: 0.50, y: 0.72 },
+          { x: 0.69, y: 0.26 },
+          { x: 0.88, y: 0.72 }
+        ];
+        const segs = vertices.length - 1;
+        const ptsPerSeg = Math.floor(count / segs);
+        for (let s = 0; s < segs; s++) {
+          const a = vertices[s];
+          const b = vertices[s + 1];
+          for (let i = 0; i < ptsPerSeg; i++) {
+            const t = i / ptsPerSeg;
+            pts.push({
+              x: a.x + (b.x - a.x) * t,
+              y: a.y + (b.y - a.y) * t
+            });
+          }
+        }
+        pts.push(vertices[vertices.length - 1]);
+      }
+
+      return pts;
+    }
+
+    // 正規化座標を現在のキャンバスサイズ（CSSピクセル）に変換
+    function updatePathPixels() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      state.pathPx = state.pathNorm.map(p => ({ x: p.x * w, y: p.y * h }));
+    }
+
+    /**
+     * =========================================================================
+     * 4. UI更新・ステージ切替
+     * =========================================================================
+     */
+    function updateHoldUI() {
+      const active = isHolding();
+      if (active) {
+        holdButton.classList.remove('hold-btn-inactive');
+        holdButton.classList.add('hold-btn-active');
+        holdButtonText.textContent = 'OK！なぞってね';
+        ripple1.classList.remove('hidden');
+        ripple2.classList.remove('hidden');
+        lockOverlay.style.opacity = '0';
+      } else {
+        holdButton.classList.remove('hold-btn-active');
+        holdButton.classList.add('hold-btn-inactive');
+        holdButtonText.textContent = 'おさえてね';
+        ripple1.classList.add('hidden');
+        ripple2.classList.add('hidden');
+        lockOverlay.style.opacity = '1';
+        // 補助手を離したら、なぞり中のポインターを安全に一時停止
+        state.drawPointerId = null;
+        state.currentFreeStroke = null;
+      }
+    }
+
+    // 補助手を押さずにキャンバスを触ったときの視線誘導
+    function triggerHoldAttention() {
+      sound.playLockedTap();
+      holdButton.classList.remove('animate-gentle-shake');
+      // リフローを強制してアニメーションを再発火
+      void holdButton.offsetWidth;
+      holdButton.classList.add('animate-gentle-shake');
+    }
+
+    function setStage(stageName) {
+      state.stage = stageName;
+      state.isCleared = false;
+      state.progressIndex = 0;
+      state.freeStrokes = [];
+      state.currentFreeStroke = null;
+      state.sparkles = [];
+      state.confetti = [];
+      clearModal.classList.add('hidden');
+
+      if (stageName === 'free') {
+        state.pathNorm = [];
+        state.pathPx = [];
+        freeModeBadge.classList.remove('hidden');
+      } else {
+        state.pathNorm = generateStagePath(stageName);
+        updatePathPixels();
+        freeModeBadge.classList.add('hidden');
+      }
+
+      // ステージボタンのアクティブ表示を更新
+      document.querySelectorAll('.stage-btn').forEach(btn => {
+        if (btn.dataset.stage === stageName) {
+          btn.className = 'stage-btn px-3 py-1.5 rounded-xl text-sm font-extrabold transition-all border-2 bg-sky-500 text-white border-sky-500 shadow-sm';
+        } else {
+          btn.className = 'stage-btn px-3 py-1.5 rounded-xl text-sm font-bold transition-all border-2 bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+        }
+      });
+    }
+
+    function setDifficulty(diffName) {
+      state.difficulty = diffName;
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        if (btn.dataset.diff === diffName) {
+          btn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all bg-white text-sky-600 shadow-sm';
+        } else {
+          btn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 hover:text-slate-700';
+        }
+      });
+    }
+
+    function toggleHandSide() {
+      state.isRightHold = !state.isRightHold;
+      if (state.isRightHold) {
+        mainWorkspace.classList.remove('md:flex-row');
+        mainWorkspace.classList.add('md:flex-row-reverse');
+        swapHandLabel.textContent = '右おさえ / 左なぞり';
+        lockMessage.textContent = 'みぎのボタンをおさえてね';
+      } else {
+        mainWorkspace.classList.remove('md:flex-row-reverse');
+        mainWorkspace.classList.add('md:flex-row');
+        swapHandLabel.textContent = '左おさえ / 右なぞり';
+        lockMessage.textContent = 'ひだりのボタンをおさえてね';
+      }
+      // レイアウト変更後にキャンバスサイズを再計算
+      setTimeout(resizeCanvas, 50);
+    }
+
+    /**
+     * =========================================================================
+     * 5. マルチタッチ（Pointer Events）＆ PCキーボード対応
+     * =========================================================================
+     */
+
+    // --- 補助手ボタンのPointer Events ---
+    holdButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sound.init();
+      const wasHolding = isHolding();
+      state.holdPointerIds.add(e.pointerId);
+      try {
+        holdButton.setPointerCapture(e.pointerId);
+      } catch (_) {}
+
+      if (!wasHolding) {
+        sound.playHoldOn();
+        updateHoldUI();
+      }
+    });
+
+    function releaseHoldPointer(e) {
+      if (state.holdPointerIds.has(e.pointerId)) {
+        state.holdPointerIds.delete(e.pointerId);
+        updateHoldUI();
+      }
+    }
+
+    holdButton.addEventListener('pointerup', releaseHoldPointer);
+    holdButton.addEventListener('pointercancel', releaseHoldPointer);
+
+    // --- PCテスト用フォールバック（Space / Shiftキー） ---
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.key === 'Shift') {
+        if (!state.keyboardHold) {
+          e.preventDefault();
+          sound.init();
+          const wasHolding = isHolding();
+          state.keyboardHold = true;
+          if (!wasHolding) {
+            sound.playHoldOn();
+            updateHoldUI();
+          }
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' || e.key === 'Shift') {
+        state.keyboardHold = false;
+        updateHoldUI();
+      }
+    });
+
+    // --- 操作手キャンバスのPointer Events ---
+    function getCanvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sound.init();
+
+      // 補助手を押さえているポインターIDとは完全に分離
+      if (state.holdPointerIds.has(e.pointerId)) return;
+
+      // 補助手を押さえていない場合はロック通知＆ボタンを揺らす
+      if (!isHolding()) {
+        triggerHoldAttention();
+        return;
+      }
+
+      if (state.isCleared) return;
+
+      state.drawPointerId = e.pointerId;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch (_) {}
+
+      const pt = getCanvasPoint(e);
+
+      if (state.stage === 'free') {
+        const normPt = { x: pt.x / canvas.clientWidth, y: pt.y / canvas.clientHeight };
+        state.currentFreeStroke = [normPt];
+        state.freeStrokes.push(state.currentFreeStroke);
+        spawnSparkles(pt.x, pt.y, 4);
+      } else {
+        handleTracePoint(pt.x, pt.y);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      e.preventDefault();
+      if (e.pointerId !== state.drawPointerId) return;
+      if (!isHolding() || state.isCleared) return;
+
+      const pt = getCanvasPoint(e);
+
+      if (state.stage === 'free') {
+        if (state.currentFreeStroke) {
+          const normPt = { x: pt.x / canvas.clientWidth, y: pt.y / canvas.clientHeight };
+          const last = state.currentFreeStroke[state.currentFreeStroke.length - 1];
+          const dx = (normPt.x - last.x) * canvas.clientWidth;
+          const dy = (normPt.y - last.y) * canvas.clientHeight;
+          if (Math.hypot(dx, dy) > 4) {
+            state.currentFreeStroke.push(normPt);
+            if (Math.random() < 0.45) {
+              spawnSparkles(pt.x, pt.y, 2);
+            }
+          }
+        }
+      } else {
+        handleTracePoint(pt.x, pt.y);
+      }
+    });
+
+    function releaseDrawPointer(e) {
+      if (e.pointerId === state.drawPointerId) {
+        state.drawPointerId = null;
+        state.currentFreeStroke = null;
+      }
+    }
+
+    canvas.addEventListener('pointerup', releaseDrawPointer);
+    canvas.addEventListener('pointercancel', releaseDrawPointer);
+
+    /**
+     * =========================================================================
+     * 6. なぞり判定とパーティクル演出
+     * =========================================================================
+     */
+    function handleTracePoint(x, y) {
+      const pts = state.pathPx;
+      if (pts.length === 0) return;
+
+      const hitRadius = DIFFICULTY_CONFIG[state.difficulty].hitRadius;
+      // 現在の進捗から少し先（最大6ポイント先）までを判定対象にして滑らかに追従
+      const maxLookAhead = Math.min(pts.length - 1, state.progressIndex + 6);
+
+      let advanced = false;
+      for (let i = state.progressIndex; i <= maxLookAhead; i++) {
+        const dist = Math.hypot(x - pts[i].x, y - pts[i].y);
+        if (dist <= hitRadius) {
+          if (i > state.progressIndex || (state.progressIndex === 0 && i === 0)) {
+            state.progressIndex = Math.max(state.progressIndex, i);
+            advanced = true;
+          }
+        }
+      }
+
+      if (advanced) {
+        const p = pts[state.progressIndex];
+        spawnSparkles(p.x, p.y, 4);
+        sound.playStep(state.progressIndex / (pts.length - 1));
+
+        // ゴール到達判定
+        if (state.progressIndex >= pts.length - 1) {
+          triggerStageClear();
+        }
+      }
+    }
+
+    function spawnSparkles(x, y, count) {
+      const colors = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c084fc', '#f472b6'];
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 2.5;
+        state.sparkles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.5,
+          size: 3 + Math.random() * 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 1.0,
+          decay: 0.025 + Math.random() * 0.02
+        });
+      }
+    }
+
+    function triggerStageClear() {
+      state.isCleared = true;
+      state.drawPointerId = null;
+      sound.playClearFanfare();
+
+      // 紙吹雪を生成
+      const w = canvas.clientWidth;
+      const colors = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c084fc', '#fb923c'];
+      for (let i = 0; i < 85; i++) {
+        state.confetti.push({
+          x: Math.random() * w,
+          y: -20 - Math.random() * 160,
+          vx: (Math.random() - 0.5) * 3,
+          vy: 2.5 + Math.random() * 3.5,
+          size: 6 + Math.random() * 8,
+          rotation: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.2,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+
+      // 少し余韻を残してからクリアモーダルを表示
+      setTimeout(() => {
+        if (state.isCleared) {
+          clearModal.classList.remove('hidden');
+        }
+      }, 450);
+    }
+
+    /**
+     * =========================================================================
+     * 7. キャンバス描画ループ（requestAnimationFrame）
+     * =========================================================================
+     */
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvasArea.clientWidth;
+      const h = canvasArea.clientHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      updatePathPixels();
+    }
+
+    // 星マークを描画するヘルパー
+    function drawStar(cx, cy, spikes, outerR, innerR, fill, stroke) {
+      let rot = (Math.PI / 2) * 3;
+      let step = Math.PI / spikes;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += step;
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    }
+
+    function renderLoop() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      // 背景にうっすら方眼ドットを描いて空間を把握しやすくする
+      ctx.fillStyle = '#e2e8f0';
+      const gridStep = 36;
+      for (let gx = gridStep; gx < w; gx += gridStep) {
+        for (let gy = gridStep; gy < h; gy += gridStep) {
+          ctx.beginPath();
+          ctx.arc(gx, gy, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const diff = DIFFICULTY_CONFIG[state.difficulty];
+
+      if (state.stage === 'free') {
+        // --- じゆうモードの虹色ストローク描画 ---
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0.0, '#ff6b6b');
+        grad.addColorStop(0.25, '#fbbf24');
+        grad.addColorStop(0.5, '#34d399');
+        grad.addColorStop(0.75, '#38bdf8');
+        grad.addColorStop(1.0, '#c084fc');
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = diff.traceWidth;
+        ctx.strokeStyle = grad;
+
+        for (const stroke of state.freeStrokes) {
+          if (stroke.length < 2) continue;
+          ctx.beginPath();
+          ctx.moveTo(stroke[0].x * w, stroke[0].y * h);
+          for (let i = 1; i < stroke.length; i++) {
+            ctx.lineTo(stroke[i].x * w, stroke[i].y * h);
+          }
+          ctx.stroke();
+        }
+      } else if (state.pathPx.length > 1) {
+        // --- なぞりステージの描画 ---
+        const pts = state.pathPx;
+
+        // 1. ガイドの薄い帯
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = diff.guideWidth;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.stroke();
+
+        // 2. ガイドの中央点線
+        ctx.setLineDash([10, 12]);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. なぞり済みの虹色グラデーション線
+        if (state.progressIndex > 0) {
+          const rainbow = ctx.createLinearGradient(0, 0, w, 0);
+          rainbow.addColorStop(0.0, '#ff6b6b');
+          rainbow.addColorStop(0.2, '#fb923c');
+          rainbow.addColorStop(0.4, '#facc15');
+          rainbow.addColorStop(0.6, '#4ade80');
+          rainbow.addColorStop(0.8, '#38bdf8');
+          rainbow.addColorStop(1.0, '#c084fc');
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i <= state.progressIndex; i++) {
+            ctx.lineTo(pts[i].x, pts[i].y);
+          }
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = diff.traceWidth;
+          ctx.strokeStyle = rainbow;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. スタート地点（緑の丸）
+        const startPt = pts[0];
+        ctx.beginPath();
+        ctx.arc(startPt.x, startPt.y, 20, 0, Math.PI * 2);
+        ctx.fillStyle = '#10b981';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px "M PLUS Rounded 1c", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('S', startPt.x, startPt.y + 1);
+
+        // 5. ゴール地点（星マーク）
+        const endPt = pts[pts.length - 1];
+        drawStar(endPt.x, endPt.y, 5, 24, 11, '#fbbf24', '#ffffff');
+
+        // 6. 次に目指すポイントの優しいガイドリング（未クリアかつ押さえ中）
+        if (!state.isCleared && isHolding()) {
+          const targetIdx = Math.min(pts.length - 1, state.progressIndex);
+          const tp = pts[targetIdx];
+          const pulse = 14 + Math.sin(Date.now() / 180) * 4;
+          ctx.beginPath();
+          ctx.arc(tp.x, tp.y, pulse, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(14, 165, 233, 0.75)';
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
+      }
+
+      // キラキラパーティクルの更新と描画
+      for (let i = state.sparkles.length - 1; i >= 0; i--) {
+        const s = state.sparkles[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.life -= s.decay;
+        if (s.life <= 0) {
+          state.sparkles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = s.life;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // クリア時の紙吹雪の更新と描画
+      for (let i = state.confetti.length - 1; i >= 0; i--) {
+        const c = state.confetti[i];
+        c.x += c.vx;
+        c.y += c.vy;
+        c.rotation += c.vRot;
+        if (c.y > h + 30) {
+          state.confetti.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rotation);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.65);
+        ctx.restore();
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    /**
+     * =========================================================================
+     * 8. ヘッダーボタンのイベント登録と初期化
+     * =========================================================================
+     */
+    document.querySelectorAll('.stage-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sound.init();
+        setStage(btn.dataset.stage);
+      });
+    });
+
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sound.init();
+        setDifficulty(btn.dataset.diff);
+      });
+    });
+
+    document.getElementById('btn-swap-hand').addEventListener('click', () => {
+      sound.init();
+      toggleHandSide();
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      sound.enabled = !sound.enabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !sound.enabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', sound.enabled);
+      if (sound.enabled) {
+        sound.init();
+        sound.playHoldOn();
+      }
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      sound.init();
+      setStage(state.stage);
+    });
+
+    document.getElementById('btn-modal-retry').addEventListener('click', () => {
+      setStage(state.stage);
+    });
+
+    document.getElementById('btn-modal-next').addEventListener('click', () => {
+      const idx = STAGE_ORDER.indexOf(state.stage);
+      const nextStage = STAGE_ORDER[(idx + 1) % STAGE_ORDER.length];
+      setStage(nextStage);
+    });
+
+    // 初期化実行
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = function () {
+      resizeCanvas();
+      setDifficulty('easy');
+      setStage('straight');
+      updateHoldUI();
+      requestAnimationFrame(renderLoop);
+    };
+  </script>
+</body>
+</html>
